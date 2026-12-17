@@ -63,6 +63,23 @@ def xml_to_pka(xml_str):
     return _obf_stage1(ct + tag)
 
 
+# ── PATCH HELPERS ──────────────────────────────────────────────────────
+
+def _blank_tag_attrs(xml, tag, names):
+    """Blank named attributes on every <tag ...> opening tag. Returns (xml, count)."""
+    tag_re  = re.compile(r'<' + re.escape(tag) + r'\b[^>]*>')
+    attr_re = re.compile(r'\b(' + '|'.join(re.escape(n) for n in names) + r')\s*=\s*"[^"]+"')
+    hits = [0]
+
+    def blank_attr(m):
+        hits[0] += 1
+        return m.group(1) + '=""'
+
+    def blank_tag(m):
+        return attr_re.sub(blank_attr, m.group(0))
+
+    return tag_re.sub(blank_tag, xml), hits[0]
+
 
 # ── SCORE PRESETS ──────────────────────────────────────────────────────
 
@@ -154,14 +171,26 @@ def preset_remove_feedback(xml):
     return xml, f"{n} feedback message(s) cleared"
 
 def preset_unlock_activity_wizard(xml):
-    original = xml
-    xml = re.sub(r'<PASSWORD>[^<]+</PASSWORD>', '<PASSWORD></PASSWORD>', xml)
-    xml = re.sub(r'activityPassword="[^"]*"', 'activityPassword=""', xml)
-    xml = re.sub(r'wizardPassword="[^"]*"',   'wizardPassword=""',   xml)
-    n = (len(re.findall(r'<PASSWORD>[^<]+</PASSWORD>', original)) +
-         len(re.findall(r'activityPassword="[^"]+"', original)) +
-         len(re.findall(r'wizardPassword="[^"]+"', original)))
-    return xml, f"Activity Wizard password(s) cleared ({n})"
+    # PT 8/9 stores the Activity Wizard credentials as two attributes on <ACTIVITY>:
+    #   PASS  = password hash
+    #   VALUE = challenge / secondary value
+    # Packet Tracer keeps prompting while either one is populated.
+    xml, n = _blank_tag_attrs(xml, "ACTIVITY", ("PASS", "VALUE"))
+
+    # File-level password element inside <OPTIONS>, plus older naming variants.
+    for pattern, replacement in (
+        (r'<PASS>[^<]+</PASS>',                                  '<PASS></PASS>'),
+        (r'<PASSWORD>[^<]+</PASSWORD>',                          '<PASSWORD></PASSWORD>'),
+        (r'<ACTIVITY_PASSWORD>[^<]+</ACTIVITY_PASSWORD>',        '<ACTIVITY_PASSWORD></ACTIVITY_PASSWORD>'),
+    ):
+        xml, c = re.subn(pattern, replacement, xml)
+        n += c
+
+    for attr in ("activityPassword", "wizardPassword", "activityPass"):
+        xml, c = re.subn(r'\b' + attr + r'\s*=\s*"[^"]+"', attr + '=""', xml)
+        n += c
+
+    return xml, f"Activity Wizard unlocked ({n} field(s): PASS/VALUE cleared)"
 
 # ── NETWORK PRESETS ────────────────────────────────────────────────────
 
@@ -210,12 +239,7 @@ def preset_show_device_labels(xml):
     return xml, f"Device labels shown ({n} instance(s))"
 
 def preset_clear_activity_password(xml):
-    original = xml
-    xml = re.sub(r'activityPass="[^"]*"', 'activityPass=""', xml)
-    xml = re.sub(r'<ACTIVITY_PASSWORD>[^<]*</ACTIVITY_PASSWORD>', '<ACTIVITY_PASSWORD></ACTIVITY_PASSWORD>', xml)
-    xml = re.sub(r'wizardPassword="[^"]*"', 'wizardPassword=""', xml)
-    n = (len(re.findall(r'activityPass="[^"]+"', original)) +
-         len(re.findall(r'wizardPassword="[^"]+"', original)))
+    xml, n = _blank_tag_attrs(xml, "ACTIVITY", ("PASS", "VALUE"))
     return xml, f"Activity password cleared ({n} field(s))"
 
 def preset_remove_completion_criteria(xml):
@@ -1494,12 +1518,14 @@ function clearSelection() {
 function applySingle(id, e) {
   if (e) e.stopPropagation();
   if (!S.xml) { toast('Open a file first', 'warn'); return; }
+  if (S.mode === 'edit') S.xml = document.getElementById('xml-edit').value;
   setStatus('Applying patch...');
   pywebview.api.apply_preset(id, S.xml);
 }
 
 function applyAll() {
   if (!S.xml || S.selected.size === 0) return;
+  if (S.mode === 'edit') S.xml = document.getElementById('xml-edit').value;
   setStatus('Applying ' + S.selected.size + ' patch(es)...');
   pywebview.api.apply_all_presets(S.xml, Array.from(S.selected));
 }
@@ -1545,6 +1571,7 @@ const ui = {
 
   onPresetApplied(d) {
     S.xml = d.xml;
+    if (S.mode === 'edit') document.getElementById('xml-edit').value = d.xml;
     S.applied.add(d.preset);
     const row = document.getElementById('pr-' + d.preset);
     if (row) { row.classList.remove('selected'); row.classList.add('applied'); }
@@ -1562,6 +1589,7 @@ const ui = {
 
   onAllPresetsApplied(d) {
     S.xml = d.xml;
+    if (S.mode === 'edit') document.getElementById('xml-edit').value = d.xml;
     d.messages.forEach(m => { addHistory(m); log(m, 'ok'); });
     S.selected.clear();
     document.querySelectorAll('.preset-row.selected').forEach(r => { r.classList.remove('selected'); r.classList.add('applied'); });
@@ -1606,6 +1634,7 @@ function doUndo() {
   pywebview.api.undo(cur).then(r => {
     if (r.ok) {
       S.xml = r.xml;
+      if (S.mode === 'edit') document.getElementById('xml-edit').value = r.xml;
       renderXml(r.xml);
       updateStats(r.xml);
       updateCharCount(r.xml);

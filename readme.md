@@ -154,7 +154,9 @@ PKA Decipher ships with a full set of presets that can be applied individually o
 
 **Remove Feedback** clears all `incorrectFeedback` messages. Cosmetic mostly, but useful if you want a clean activity.
 
-**Unlock Activity Wizard** clears every activity password and wizard password stored in the file.
+**Unlock Activity Wizard** blanks the `PASS` and `VALUE` attributes on `<ACTIVITY>` (the two fields Packet Tracer 8/9 actually checks), the file-level `<PASS>` element under `<OPTIONS>`, and legacy `activityPassword` / `wizardPassword` / `activityPass` / `<PASSWORD>` / `<ACTIVITY_PASSWORD>` fields. Both `PASS` and `VALUE` must be empty or the wizard keeps asking for a password.
+
+**Clear PASS & VALUE (PT 8/9)** does only the targeted part: blanks `ACTIVITY/@PASS` and `ACTIVITY/@VALUE`, leaving every other field untouched.
 
 **Strip Device Passwords** clears all SECRET, ENABLE_SECRET, ENABLE_PASSWORD, VTY_PASSWORD and CON_PASSWORD fields on every device in the topology.
 
