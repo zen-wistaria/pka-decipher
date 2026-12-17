@@ -132,6 +132,31 @@ This file is also the cleanest way to understand how to wire the `Decipher/` cry
 
 <br/>
 
+## pka_unlock_cli.py — remove only the Activity Wizard password
+
+A GUI-free CLI that removes **only the Activity Wizard password**. Device passwords (enable secret, VTY, console) are left untouched. Supports both modern (PT 5.3.3–9.x) and legacy (PT 4.1–5.3.2) containers. Source files are never overwritten.
+
+```bash
+# Single file: lab.pka -> lab.pass.pka
+python pka_unlock_cli.py lab.pka
+
+# Multiple files: each becomes NAME.pass.pka
+# Space-separated and comma-separated are both accepted; quoted paths with spaces work too.
+python pka_unlock_cli.py -batch-file lab1.pka lab2.pka lab3.pka
+python pka_unlock_cli.py -batch-file lab1.pka,lab2.pka,lab3.pka
+python pka_unlock_cli.py -batch-file "my lab1.pka","my lab2.pka"
+
+# Folder mode: read ./batch-in/*.pka, write ./batch-out/NAME.pass.pka
+python pka_unlock_cli.py -batch-dir
+
+# Full help
+python pka_unlock_cli.py -h
+```
+
+`-batch-dir` creates the `batch-in` and `batch-out` folders automatically if they do not exist. Running `python pka_unlock_cli.py` with no arguments also prints the help.
+
+<br/>
+
 ## Patch presets
 
 PKA Decipher ships with a full set of presets that can be applied individually or combined in any order.
